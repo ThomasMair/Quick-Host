@@ -9,14 +9,30 @@
   Benoetigt weder Docker noch WSL. Der Compiler Zig wird beim ersten Mal
   von ziglang.org geladen (ca. 100 MB) und bleibt im Ordner "tools".
 
-  Aufruf:  powershell -ExecutionPolicy Bypass -File .\quickhost-bauen.ps1
+  Start: Doppelklick auf quickhost-bauen.cmd, oder
+         powershell -ExecutionPolicy Bypass -File .\quickhost-bauen.ps1
 #>
+param([switch]$OhnePause)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # Sonst laedt PowerShell 5 sehr langsam
 Set-StrictMode -Version 2
 
 $ZigVersion = '0.17.1'
 $ZigSha256  = 'b03f477a1943673e02aca0f570e8030dffd536ce1f45cbc4d3326ec31159562e'
+
+# Nach einem Doppelklick schliesst sich das Fenster sonst, bevor man etwas lesen kann.
+function Wait-Window {
+    $own = [Environment]::GetCommandLineArgs() -match '^[-/][fc]'
+    if ($OhnePause -or -not $own -or [Console]::IsInputRedirected) { return }
+    Write-Host ''
+    try { [void](Read-Host 'Zum Schliessen die Eingabetaste druecken') } catch { }
+}
+trap {
+    Write-Host ''
+    Write-Host "FEHLER: $_" -ForegroundColor Red
+    Wait-Window
+    exit 1
+}
 
 $Root  = $PSScriptRoot
 $Tools = Join-Path $Root "tools\zig-$ZigVersion"
@@ -63,12 +79,20 @@ function Add-TarEntry([IO.Stream]$Stream, [string]$Name, [byte[]]$Data, [int]$Mo
 
 function Complete-Tar([IO.Stream]$Stream) { $Stream.Write((New-Object byte[] 1024), 0, 1024) }
 
+$missing = @('src', 'web', 'docker-compose.yml', 'Caddyfile' | Where-Object { -not (Test-Path (Join-Path $Root $_)) })
+if ($missing) {
+    throw ("Im Ordner $Root fehlt: $($missing -join ', ').`n" +
+           "Das Skript braucht den ganzen Projektordner. Lade ihn als ZIP von`n" +
+           "  https://github.com/ThomasMair/Quick-Host/archive/refs/heads/main.zip`n" +
+           "entpacke alles und starte dort quickhost-bauen.cmd.")
+}
+
 # --- 1. Compiler ---------------------------------------------------------------
-if (-not (Test-Path $Zig)) {
+$zip = "$Tools.zip"   # Bleibt bis zum Schluss liegen: ist sie noch da, wurde das Entpacken abgebrochen.
+if (-not (Test-Path $Zig) -or (Test-Path $zip)) {
     Write-Host "Lade Compiler Zig $ZigVersion (ca. 100 MB) ..."
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     New-Item -ItemType Directory -Force $Tools | Out-Null
-    $zip = Join-Path $Root "tools\zig-$ZigVersion.zip"
     Invoke-WebRequest "https://ziglang.org/download/$ZigVersion/zig-x86_64-windows-$ZigVersion.zip" -OutFile $zip -UseBasicParsing
     if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $ZigSha256) {
         Remove-Item $zip
@@ -80,7 +104,7 @@ if (-not (Test-Path $Zig)) {
 }
 
 # --- 2. Programm uebersetzen ---------------------------------------------------
-Write-Host 'Uebersetze Quick Host fuer arm64 ...'
+Write-Host 'Uebersetze Quick Host fuer arm64 (kann ein paar Minuten dauern) ...'
 New-Item -ItemType Directory -Force $Build, $Out | Out-Null
 $sources = Get-ChildItem (Join-Path $Root 'src') -Filter *.cpp | Sort-Object Name | ForEach-Object { $_.FullName }
 $program = Join-Path $Build 'quickhost'
@@ -130,3 +154,4 @@ Write-Host ("Fertig: {0} ({1:N0} KB)" -f $image, ((Get-Item $image).Length / 1KB
 Write-Host 'Auf dem Raspberry Pi:'
 Write-Host '  docker load -i quickhost-arm64.tar'
 Write-Host '  docker compose up -d'
+Wait-Window
