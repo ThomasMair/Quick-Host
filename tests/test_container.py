@@ -109,6 +109,12 @@ def check_files(c, label):
     assert c.download(drive, name, {"Range": "bytes=5-", "If-Range": '"alt"'})[0] == 200
     assert c.download(drive, name, {"Range": f"bytes={len(data)}-"})[0] == 416
 
+    begin = time.time()
+    for i in range(100):
+        c.upload(drive, f"klein {i}.txt", b"x" * 5000, folder="Viele", create=1)
+    print(f"  100 kleine Dateien in {time.time() - begin:.1f} s")
+    c.api("POST", "delete", drive=drive, path="", name="Viele")
+
     # Namen, Ordner, Konflikte
     assert c.upload(drive, "leer.txt", b"", folder="A/B", create=1) == "leer.txt"
     c.upload(drive, "a.txt", b"eins")

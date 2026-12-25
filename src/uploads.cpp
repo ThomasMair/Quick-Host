@@ -20,6 +20,7 @@ namespace {
 constexpr uint64_t kPiece = 64ull << 20;        // Groesstes Stueck pro Anfrage
 constexpr size_t kBuffer = 512 * 1024;
 constexpr uint64_t kWriteback = 8ull << 20;     // So oft wird das Schreiben angestossen
+constexpr uint64_t kSmall = 8ull << 20;         // Darunter lohnt sich kein Fortsetzen
 constexpr int kStallMs = 60'000;
 constexpr int64_t kKeepSeconds = 7 * 24 * 3600; // Danach werden Reste geloescht
 
@@ -32,6 +33,11 @@ struct Transfer {
 Fd workDir(const Drive& d, bool create) {
     if (create) mkdirat(d.root, kWorkDir.c_str(), 0777);
     return Fd(openat(d.root, kWorkDir.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+}
+
+// Verzeichniseintraege sichern. Nicht jeder Treiber kann das einzeln.
+void syncDir(const Drive& d, int dir) {
+    if (fsync(dir) != 0) syncfs(d.root);
 }
 
 bool validId(const std::string& id) {
@@ -214,8 +220,14 @@ void Uploads::start(Request& req, Response& res) {
                        std::to_string(size);
     Fd meta(openat(work.get(), (id + ".info").c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0666));
     if (!meta || !writeAt(meta.get(), info.data(), info.size(), 0)) return writeError(res, errno);
-    fsync(meta.get());
-    if (fsync(part.get()) != 0) return writeError(res, errno);
+    if (size > kSmall) {
+        // Damit der Upload das Abziehen uebersteht, muss auch der Weg zur Datei auf
+        // dem Laufwerk stehen. Bei kleinen Dateien wuerde das nur bremsen.
+        fsync(meta.get());
+        if (fsync(part.get()) != 0) return writeError(res, errno);
+        syncDir(*d, work.get());
+        syncDir(*d, d->root);
+    }
 
     u->drive = d;
     u->dir = where;
@@ -320,17 +332,17 @@ void Uploads::finish(Request& req, Response& res) {
         timespec t[2] = {{0, UTIME_OMIT}, {time_t(u->mtime), 0}};
         futimens(part.get(), t);
     }
-    if (fsync(part.get()) != 0) return writeError(res, errno);
+    if (u->size > kSmall && fsync(part.get()) != 0) return writeError(res, errno);
     part.reset();
 
     std::string target = u->mode == "replace" ? u->name : freeName(dir.get(), u->name);
     if (target.empty() ||
         renameat(work.get(), (u->id + ".part").c_str(), dir.get(), target.c_str()) != 0)
         return writeError(res, target.empty() ? EEXIST : errno);
-    fsync(dir.get());
+    if (u->size > kSmall) syncDir(*d, dir.get());
     work.reset();
     removeParts(*d, u->id);
-    d->dirty = true;
+    d->dirty = true;  // Den Rest schreibt flushIdle() gleich danach
     u->finalName = target;
     u->lastActive = nowMs();
     res.json(200, "{\"name\":" + jsonString(target) + "}");
