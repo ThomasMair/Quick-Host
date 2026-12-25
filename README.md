@@ -53,4 +53,10 @@ Docker oder WSL sind nicht nötig. Beim ersten Mal lädt das Skript den Compiler
 
 ## Tests
 
-Bei jedem Push baut GitHub das Image unter Windows und prüft es auf einem arm64-Rechner mit allen vier Dateisystemen, abgerissenen Uploads, abgezogenen Laufwerken und Caddy davor.
+Die Tests liegen in `tests/` und laufen von Hand auf einem Linux-Rechner mit arm64, root und Docker:
+
+- `test_container.py` prüft das fertige Image mit allen vier Dateisystemen auf simulierten Laufwerken (Kernelmodul `scsi_debug`), mit abgerissenen Uploads und abgezogenen Laufwerken.
+- `test_caddy.py` prüft den Weg über Caddy mit HTTPS.
+- `test_usb.sh` steckt in einer virtuellen Maschine echte USB-Geräte ein und aus.
+
+Nicht auf dem Raspberry Pi mit den richtigen Laufwerken ausführen: Die Tests formatieren die simulierten Platten.
