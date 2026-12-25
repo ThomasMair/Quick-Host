@@ -1,0 +1,8 @@
+# Ergaenzt die echte docker-compose.yml fuer den Test.
+services:
+  quickhost:
+    ports:
+      - "127.0.0.1:8090:8090"
+    environment:
+      PASSWORD: "test-passwort-äöü"
+      QUICKHOST_TEST_ALL_DISKS: "1"

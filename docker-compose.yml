@@ -1,0 +1,47 @@
+# Quick Host zusammen mit Caddy.
+#
+# Hast du schon eine docker-compose.yml? Dann kopiere nur den Block "quickhost"
+# unter dein vorhandenes "services:" und trage bei caddy unter "depends_on"
+# "quickhost" statt des alten Webservers ein.
+
+services:
+  quickhost:
+    image: quickhost:latest
+    pull_policy: never          # Das Image kommt aus quickhost-arm64.tar
+    container_name: quickhost
+    restart: unless-stopped
+    environment:
+      DOMAIN: "maschinenbau-mair.de"
+      PASSWORD: "HIER_DEIN_PASSWORT"
+    read_only: true             # Der Container kann nichts auf den Pi schreiben
+    cap_drop: [ALL]
+    cap_add:
+      - SYS_ADMIN               # Laufwerke einbinden
+      - MKNOD                   # Laufwerke öffnen
+      - DAC_OVERRIDE            # ext4-Dateien anderer Benutzer lesen und schreiben
+      - FOWNER
+    security_opt:
+      - apparmor:unconfined     # Sonst verbietet AppArmor das Einbinden
+      - no-new-privileges:true
+    device_cgroup_rules:
+      - "b 8:* rwm"             # Nur USB-Laufwerke, nicht die SD-Karte (Gruppe 179)
+    logging:
+      driver: none              # Keine Protokolle auf der SD-Karte
+
+  caddy:
+    image: caddy:2
+    container_name: caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - quickhost
+
+volumes:
+  caddy_data:
+  caddy_config:

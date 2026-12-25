@@ -1,0 +1,3 @@
+maschinenbau-mair.de {
+	reverse_proxy quickhost:8090
+}

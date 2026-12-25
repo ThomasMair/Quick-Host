@@ -1,0 +1,65 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  bauen:
+    name: Bauen unter Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: tools
+          key: zig-${{ hashFiles('quickhost-bauen.ps1') }}
+      - name: quickhost-bauen.ps1
+        shell: powershell
+        run: .\quickhost-bauen.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quickhost
+          path: |
+            ausgabe
+            build/quickhost
+
+  container:
+    name: Container auf arm64
+    needs: bauen
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: quickhost
+      - name: Simulierte Laufwerke
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq exfatprogs dosfstools ntfs-3g linux-modules-extra-$(uname -r) || sudo apt-get install -yq exfatprogs dosfstools ntfs-3g
+          uname -r; getconf PAGESIZE
+          for m in exfat ntfs3 vfat; do sudo modprobe $m && echo "$m ok"; done
+          sudo modprobe scsi_debug add_host=4 per_host_store=1 dev_size_mb=500 removable=1 delay=0
+          sleep 2; lsblk
+      - name: Starten
+        run: |
+          docker load -i ausgabe/quickhost-arm64.tar
+          sed -i 's/reverse_proxy/tls internal\n\treverse_proxy/' ausgabe/Caddyfile
+          docker compose -f ausgabe/docker-compose.yml -f tests/docker-compose.test.yml up -d
+      - name: Pruefen
+        run: |
+          set -o pipefail
+          sudo python3 -u tests/test_caddy.py 2>&1 | tee log.txt
+          sudo python3 -u tests/test_container.py 2>&1 | tee -a log.txt
+      - name: Zustand bei Fehler
+        if: failure()
+        run: |
+          (docker ps -a; lsblk; sudo dmesg | tail -30) > zustand.txt 2>&1 || true
+          for f in log.txt zustand.txt; do
+            [ -f $f ] && echo "::error title=$f::$(tail -c 3500 $f | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          done

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>Quick Host</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<svg class="sprites" aria-hidden="true">
+  <symbol id="i-stick" viewBox="0 0 24 24"><path d="M8 3h8v6H8zM6 9h12v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2zM10.500 5.500v1M13.500 5.500v1"/></symbol>
+  <symbol id="i-disk" viewBox="0 0 24 24"><path d="M5 5h14l2 9v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4zM3 14h18M16.500 16.500h1"/></symbol>
+  <symbol id="i-card" viewBox="0 0 24 24"><path d="M10 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8zM10 6v3M13 6v3M16 6v3"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6a1 1 0 0 1 1-1h5l2 2.500h9a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 16V5M7.500 9.500 12 5l4.500 4.500M5 19h14"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v11M7.500 11.500 12 16l4.500-4.500M5 20h14"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/></symbol>
+  <symbol id="i-bin" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.500 11v5M13.500 11v5"/></symbol>
+  <symbol id="i-eject" viewBox="0 0 24 24"><path d="M12 6l7 8H5zM5 18h14"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-retry" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2-5M19 4v4h-4"/></symbol>
+</svg>
+
+<main id="login" class="login" hidden>
+  <form id="login-form" class="login-box">
+    <img src="/icon.svg" alt="" width="56" height="56">
+    <h1>Quick Host</h1>
+    <p id="login-hint">Mit dem Passwort kommst du zu den Dateien.</p>
+    <label for="password">Passwort</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <p id="login-error" class="error" role="alert"></p>
+    <button class="primary" type="submit">Anmelden</button>
+  </form>
+</main>
+
+<div id="app" hidden>
+  <header class="top">
+    <img src="/icon.svg" alt="" width="32" height="32">
+    <h1>Quick Host</h1>
+    <button id="logout" class="quiet">Abmelden</button>
+  </header>
+
+  <p id="offline" class="banner" role="status" hidden>Keine Verbindung zum Server. Es geht automatisch weiter, sobald er wieder da ist.</p>
+  <p id="problem" class="banner bad" role="alert" hidden></p>
+
+  <section aria-label="Laufwerke">
+    <div id="drives" class="drives"></div>
+    <div id="no-drives" class="empty" hidden>
+      <svg class="icon big"><use href="#i-stick"/></svg>
+      <h2>Kein Laufwerk eingesteckt</h2>
+      <p>Stecke einen USB-Stick oder eine Festplatte an den Raspberry Pi. Das Laufwerk erscheint hier nach wenigen Sekunden von selbst.</p>
+    </div>
+  </section>
+
+  <section id="browser" aria-label="Dateien" hidden>
+    <div class="bar">
+      <nav id="crumbs" class="crumbs" aria-label="Ordnerpfad"></nav>
+      <div id="actions" class="actions">
+        <button id="new-folder"><svg class="icon"><use href="#i-plus"/></svg>Neuer Ordner</button>
+        <button id="up-folder"><svg class="icon"><use href="#i-folder"/></svg>Ordner hochladen</button>
+        <button id="up-files" class="primary"><svg class="icon"><use href="#i-up"/></svg>Dateien hochladen</button>
+      </div>
+    </div>
+    <div id="partials"></div>
+    <div id="selection" class="selection" hidden>
+      <span id="selection-text"></span>
+      <button id="sel-zip"><svg class="icon"><use href="#i-down"/></svg>Als ZIP herunterladen</button>
+      <button id="sel-delete" class="danger"><svg class="icon"><use href="#i-bin"/></svg>Löschen</button>
+      <button id="sel-none" class="quiet">Auswahl aufheben</button>
+    </div>
+    <table id="files">
+      <thead><tr>
+        <th class="c-check"><input id="check-all" type="checkbox" aria-label="Alle auswählen"></th>
+        <th class="c-name"><button data-sort="n">Name</button></th>
+        <th class="c-type"><button data-sort="x">Typ</button></th>
+        <th class="c-size"><button data-sort="s">Größe</button></th>
+        <th class="c-date"><button data-sort="t">Geändert</button></th>
+        <th class="c-act"><span class="sr">Aktionen</span></th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div id="more"></div>
+    <p id="folder-empty" class="empty" hidden></p>
+  </section>
+</div>
+
+<aside id="transfers" class="transfers" aria-label="Uploads" hidden>
+  <div class="transfers-head">
+    <strong id="transfers-title"></strong>
+    <button id="transfers-clear" class="quiet">Fertige ausblenden</button>
+  </div>
+  <ul id="transfer-list"></ul>
+</aside>
+
+<div id="drop" class="drop" hidden><div><svg class="icon big"><use href="#i-up"/></svg><strong>Loslassen zum Hochladen</strong><span id="drop-target"></span></div></div>
+
+<dialog id="dialog">
+  <form method="dialog">
+    <h2 id="dialog-title"></h2>
+    <p id="dialog-text"></p>
+    <input id="dialog-input" type="text" autocomplete="off" spellcheck="false" aria-labelledby="dialog-title">
+    <label id="dialog-all-label" class="check"><input id="dialog-all" type="checkbox"> Für alle weiteren Dateien übernehmen</label>
+    <div id="dialog-buttons" class="dialog-buttons"></div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<input id="pick-files" type="file" multiple hidden>
+<input id="pick-folder" type="file" webkitdirectory hidden>
+<iframe name="download-frame" title="Download" hidden></iframe>
+</body>
+</html>

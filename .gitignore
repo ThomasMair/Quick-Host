@@ -1,0 +1,6 @@
+tools/
+build/
+ausgabe/
+*.zip
+__pycache__/
+.env
