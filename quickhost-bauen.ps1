@@ -8,6 +8,8 @@
 
   Benoetigt weder Docker noch WSL. Der Compiler Zig wird beim ersten Mal
   von ziglang.org geladen (ca. 100 MB) und bleibt im Ordner "tools".
+  Dieses Skript allein genuegt: Liegt der Quellcode nicht daneben, holt es
+  den aktuellen Stand selbst von GitHub.
 
   Start: Doppelklick auf quickhost-bauen.cmd, oder
          powershell -ExecutionPolicy Bypass -File .\quickhost-bauen.ps1
@@ -19,6 +21,7 @@ Set-StrictMode -Version 2
 
 $ZigVersion = '0.17.1'
 $ZigSha256  = 'b03f477a1943673e02aca0f570e8030dffd536ce1f45cbc4d3326ec31159562e'
+$Project    = 'https://github.com/ThomasMair/Quick-Host/archive/refs/heads/main.zip'
 
 # Nach einem Doppelklick schliesst sich das Fenster sonst, bevor man etwas lesen kann.
 function Wait-Window {
@@ -79,34 +82,43 @@ function Add-TarEntry([IO.Stream]$Stream, [string]$Name, [byte[]]$Data, [int]$Mo
 
 function Complete-Tar([IO.Stream]$Stream) { $Stream.Write((New-Object byte[] 1024), 0, 1024) }
 
-$missing = @('src', 'web', 'docker-compose.yml', 'Caddyfile' | Where-Object { -not (Test-Path (Join-Path $Root $_)) })
-if ($missing) {
-    throw ("Im Ordner $Root fehlt: $($missing -join ', ').`n" +
-           "Das Skript braucht den ganzen Projektordner. Lade ihn als ZIP von`n" +
-           "  https://github.com/ThomasMair/Quick-Host/archive/refs/heads/main.zip`n" +
-           "entpacke alles und starte dort quickhost-bauen.cmd.")
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+New-Item -ItemType Directory -Force $Build, $Out | Out-Null
+
+function Expand-Zip([string]$File, [string]$Target) {
+    New-Item -ItemType Directory -Force $Target | Out-Null
+    & "$env:SystemRoot\System32\tar.exe" -xf $File -C $Target --strip-components=1
+    if ($LASTEXITCODE -ne 0) { throw "$File liess sich nicht entpacken. Bitte noch einmal starten." }
+    Remove-Item $File
+}
+
+# --- 0. Quellcode --------------------------------------------------------------
+$Source = $Root
+if ('src', 'web', 'docker-compose.yml', 'Caddyfile' | Where-Object { -not (Test-Path (Join-Path $Root $_)) }) {
+    Write-Host 'Lade den Quellcode von GitHub ...'
+    $Source = Join-Path $Build 'quellcode'
+    if (Test-Path $Source) { Remove-Item $Source -Recurse -Force }
+    try { Invoke-WebRequest $Project -OutFile "$Source.zip" -UseBasicParsing }
+    catch { throw "Der Quellcode liess sich nicht von GitHub laden. Besteht eine Internetverbindung?`n$_" }
+    Expand-Zip "$Source.zip" $Source
 }
 
 # --- 1. Compiler ---------------------------------------------------------------
 $zip = "$Tools.zip"   # Bleibt bis zum Schluss liegen: ist sie noch da, wurde das Entpacken abgebrochen.
 if (-not (Test-Path $Zig) -or (Test-Path $zip)) {
     Write-Host "Lade Compiler Zig $ZigVersion (ca. 100 MB) ..."
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     New-Item -ItemType Directory -Force $Tools | Out-Null
     Invoke-WebRequest "https://ziglang.org/download/$ZigVersion/zig-x86_64-windows-$ZigVersion.zip" -OutFile $zip -UseBasicParsing
     if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $ZigSha256) {
         Remove-Item $zip
         throw 'Der Compiler wurde beschaedigt geladen. Bitte noch einmal starten.'
     }
-    & "$env:SystemRoot\System32\tar.exe" -xf $zip -C $Tools --strip-components=1
-    if ($LASTEXITCODE -ne 0) { throw 'Der Compiler liess sich nicht entpacken.' }
-    Remove-Item $zip
+    Expand-Zip $zip $Tools
 }
 
 # --- 2. Programm uebersetzen ---------------------------------------------------
 Write-Host 'Uebersetze Quick Host fuer arm64 (kann ein paar Minuten dauern) ...'
-New-Item -ItemType Directory -Force $Build, $Out | Out-Null
-$sources = Get-ChildItem (Join-Path $Root 'src') -Filter *.cpp | Sort-Object Name | ForEach-Object { $_.FullName }
+$sources = Get-ChildItem (Join-Path $Source 'src') -Filter *.cpp | Sort-Object Name | ForEach-Object { $_.FullName }
 $program = Join-Path $Build 'quickhost'
 # Der Kernel des Pi 5 nutzt 16-KB-Speicherseiten, daher max-page-size.
 $flags = @('-target', 'aarch64-linux-musl', '-mcpu=baseline+crc', '-std=c++20', '-O2', '-flto', '-fno-rtti',
@@ -147,7 +159,7 @@ try {
     Complete-Tar $file
 } finally { $file.Dispose() }
 
-Copy-Item (Join-Path $Root 'docker-compose.yml'), (Join-Path $Root 'Caddyfile') $Out -Force
+Copy-Item (Join-Path $Source 'docker-compose.yml'), (Join-Path $Source 'Caddyfile') $Out -Force
 
 Write-Host ''
 Write-Host ("Fertig: {0} ({1:N0} KB)" -f $image, ((Get-Item $image).Length / 1KB)) -ForegroundColor Green

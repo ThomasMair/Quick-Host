@@ -10,7 +10,9 @@ Quick Host gibt jeden USB-Stick und jede USB-Festplatte, die am Raspberry Pi 5 s
 
 ## Bauen (Windows)
 
-Das ganze Projekt herunterladen ([ZIP](https://github.com/ThomasMair/Quick-Host/archive/refs/heads/main.zip)), entpacken und `quickhost-bauen.cmd` doppelklicken. Das Fenster bleibt offen und zeigt das Ergebnis oder den Fehler. Die Ordner `src` und `web` müssen neben dem Skript liegen.
+`quickhost-bauen.ps1` mit PowerShell ausführen, oder `quickhost-bauen.cmd` doppelklicken (die `.ps1` muss daneben liegen). Das Fenster bleibt offen und zeigt das Ergebnis oder den Fehler.
+
+Das Skript allein genügt: Fehlen `src` und `web` daneben, holt es den aktuellen Stand selbst von GitHub. Liegen sie daneben, baut es genau diese Dateien.
 
 Docker oder WSL sind nicht nötig. Beim ersten Mal lädt das Skript den Compiler [Zig](https://ziglang.org) (ca. 100 MB). Danach liegen im Ordner `ausgabe` das Image `quickhost-arm64.tar`, die `docker-compose.yml` und das `Caddyfile`.
 
