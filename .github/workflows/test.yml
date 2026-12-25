@@ -63,3 +63,26 @@ jobs:
           for f in log.txt zustand.txt; do
             [ -f $f ] && echo "::error title=$f::$(tail -c 3500 $f | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
           done
+
+  usb:
+    name: USB und 16-KB-Seiten
+    needs: bauen
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: quickhost
+      - name: Virtuelle Maschine vorbereiten
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq qemu-system-arm busybox-static cpio exfatprogs dosfstools kmod
+      - name: Pruefen
+        run: |
+          set -o pipefail
+          sh tests/test_usb.sh build/quickhost 2>&1 | tee log.txt
+      - name: Zustand bei Fehler
+        if: failure()
+        run: |
+          echo "::error title=log.txt::$(tail -c 3500 log.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
