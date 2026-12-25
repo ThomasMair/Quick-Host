@@ -19,8 +19,8 @@ MB = 1 << 20
 FORMATS = {
     "EXFAT": ("mkfs.exfat -L EXFAT {}", "fsck.exfat -n {}"),
     "FAT32": ("mkfs.vfat -F 32 -n FAT32 {}", "fsck.vfat -n {}"),
-    "NTFS": ("mkfs.ntfs -Q -L NTFS {}", "ntfsfix -n {}"),
-    "EXT4": ("mkfs.ext4 -q -L EXT4 {}", "e2fsck -fn {}"),
+    "NTFS": ("mkfs.ntfs -F -Q -L NTFS {}", "ntfsfix -n {}"),
+    "EXT4": ("mkfs.ext4 -F -q -L EXT4 {}", "e2fsck -fn {}"),
 }
 
 
