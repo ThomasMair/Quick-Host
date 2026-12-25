@@ -35,7 +35,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v6
         with:
           name: quickhost
       - name: Simulierte Laufwerke
@@ -51,7 +51,7 @@ jobs:
           set -o pipefail
           docker load -i ausgabe/quickhost-arm64.tar
           sed -i 's/reverse_proxy/tls internal\n\treverse_proxy/' ausgabe/Caddyfile
-          docker compose -f ausgabe/docker-compose.yml -f tests/docker-compose.test.yml up -d 2>&1 | tee log.txt
+          docker compose -f ausgabe/docker-compose.yml -f tests/docker-compose.test.yml up -d --quiet-pull 2>&1 | tail -3 | tee log.txt
       - name: Pruefen
         run: |
           set -o pipefail
@@ -72,7 +72,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v6
         with:
           name: quickhost
       - name: Virtuelle Maschine vorbereiten

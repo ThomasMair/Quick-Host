@@ -12,7 +12,7 @@ import threading
 import time
 import zipfile
 
-from client import Client, Failed, expect
+from client import Client, expect
 
 PASSWORD = "test-passwort-äöü"
 MB = 1 << 20
@@ -240,9 +240,11 @@ def main():
     hosts = sorted(debug_disks())
     assert len(hosts) >= len(FORMATS), f"scsi_debug-Platten fehlen: {hosts}"
     where = dict(zip(FORMATS, hosts))
+    sh("docker stop quickhost")  # Sonst sind die Platten belegt
     for label, host in where.items():
         sh(FORMATS[label][0].format("/dev/" + debug_disks()[host]))
         unplug(host)
+    sh("docker start quickhost")
     c = Client()
     end = time.time() + 20
     while True:

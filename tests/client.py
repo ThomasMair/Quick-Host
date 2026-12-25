@@ -44,8 +44,8 @@ class Client:
         finally:
             conn.close()
 
-    def api(self, method, name, **params):
-        status, _, data = self.raw(method, "/api/" + name, params)
+    def api(self, method, endpoint, /, **params):
+        status, _, data = self.raw(method, "/api/" + endpoint, params)
         body = json.loads(data)
         if status != 200:
             raise Failed(status, body)
@@ -112,7 +112,7 @@ class Client:
         return hashlib.sha256(data).hexdigest()
 
 
-def expect(status, code, call, *args, **kwargs):
+def expect(status, code, call, /, *args, **kwargs):
     try:
         call(*args, **kwargs)
     except Failed as err:
