@@ -123,6 +123,7 @@ function ask(options) {
 function showLogin(message) {
   $("app").hidden = true;
   $("login").hidden = false;
+  $("transfers").hidden = true;  // Ohne Anmeldung sind keine Dateinamen zu sehen.
   $("login-error").textContent = message || "";
   if (document.activeElement !== $("password")) $("password").focus();
 }
@@ -131,6 +132,7 @@ function showApp() {
   $("login").hidden = true;
   $("app").hidden = false;
   $("password").value = "";
+  renderTransfers();
   refreshDrives();
   schedule();
 }
@@ -164,7 +166,7 @@ $("logout").addEventListener("click", async () => {
 
 let drives = [];
 let drivesShown = "";
-const seenDrives = new Set();
+const seenDrives = new Map();  // Kennung und Name
 const here = { drive: "", path: "" };
 const currentDrive = () => drives.find((d) => d.id === here.drive && d.state === "ok");
 
@@ -182,21 +184,30 @@ async function refreshDrives() {
   $("problem").hidden = !data.problem;
   $("problem").textContent = data.problem;
   const usable = drives.filter((d) => d.state === "ok");
+  const added = usable.filter((d) => !before.has(d.id));
   // Ein Laufwerk ist (wieder) da: wartende Uploads sofort fortsetzen.
-  if (usable.some((d) => !before.has(d.id))) wakeUploads();
+  if (added.length) wakeUploads();
 
   const shown = JSON.stringify([drives, here.drive]);
   if (shown !== drivesShown) { drivesShown = shown; renderDrives(); }
-  usable.forEach((d) => seenDrives.add(d.id));
-  // Ein abgezogenes Laufwerk bleibt ausgewählt, damit es nach dem Einstecken weitergeht.
-  if (usable.length && !seenDrives.has(here.drive)) return go(usable[0].id, "", true);
+  $("no-drives").hidden = drives.length > 0;
+  usable.forEach((d) => seenDrives.set(d.id, d.label || d.model));
   const present = Boolean(currentDrive());
+  // Ist gerade keines offen, zeigt ein neu eingestecktes Laufwerk sofort seine Dateien.
+  // Ein abgezogenes bleibt gemerkt und geht nach dem Einstecken im selben Ordner weiter.
+  const open = present ? null : seenDrives.has(here.drive) ? added[0] : usable[0];
+  if (open) return go(open.id, "", true);
+  $("removed").hidden = present || !usable.length;
+  if ($("removed").dataset.drive !== here.drive) {
+    const name = seenDrives.get(here.drive);
+    $("removed").dataset.drive = here.drive;
+    $("removed").textContent = `„${name}“ ist entfernt. Wähle oben ein anderes Laufwerk. Sobald „${name}“ wieder eingesteckt ist, erscheinen die Dateien hier von selbst.`;
+  }
   if (present && ($("browser").hidden || !before.has(here.drive))) loadFolder();
   if (!present) $("browser").hidden = true;
 }
 
 function renderDrives() {
-  $("no-drives").hidden = drives.length > 0;
   $("drives").replaceChildren(...drives.map((d) => {
     const ok = d.state === "ok";
     const used = d.total ? (d.total - d.free) / d.total : 0;
@@ -209,12 +220,12 @@ function renderDrives() {
         el("div", { class: "drive-name" },
           el("button", { class: "drive-open", disabled: !ok, onclick: () => go(d.id, "") }, d.label || d.model),
           el("small", {}, facts),
-          d.model && d.model !== d.label ? el("small", {}, d.model) : null),
-        ok ? el("button", { class: "square quiet", title: "Sicher entfernen", "aria-label": `${d.label} sicher entfernen`, onclick: () => eject(d) }, icon("eject")) : null),
+          d.model && d.model !== d.label ? el("small", {}, d.model) : null)),
       ok ? el("div", { class: "meter" + (used > 0.95 ? " low" : ""), role: "img", "aria-label": `${Math.round(used * 100)} % belegt` }, bar) : null,
       ok ? el("div", { class: "space" }, el("strong", {}, bytes(d.free) + " frei"), el("span", {}, "von " + bytes(d.total)))
          : el("div", { class: "space" }, el("span", {}, bytes(d.total))),
       d.note ? el("p", { class: "note" }, d.note) : null,
+      ok ? el("button", { "aria-label": `${d.label} sicher entfernen`, onclick: () => eject(d) }, icon("eject"), "Sicher entfernen") : null,
       d.state === "ejected" ? el("button", { onclick: () => remount(d) }, "Wieder benutzen") : null);
   }));
 }
@@ -302,6 +313,7 @@ async function loadFolder(quiet) {
   const drive = currentDrive(), ticket = ++listing, { path } = here;
   $("browser").hidden = !drive;
   if (!drive) return;
+  $("removed").hidden = true;
   if (!quiet) renderCrumbs(drive);
   $("actions").hidden = drive.readOnly;
   let list;
@@ -701,7 +713,7 @@ async function cancel(u) {
 }
 
 function renderTransfers() {
-  $("transfers").hidden = !uploads.length;
+  $("transfers").hidden = !uploads.length || $("app").hidden;
   const open = uploads.filter((u) => u.state !== "done").length;
   $("transfers-title").textContent = open ? `${open} ${open === 1 ? "Upload" : "Uploads"} offen` : "Uploads fertig";
   $("transfers-clear").hidden = !uploads.some((u) => u.state === "done");
