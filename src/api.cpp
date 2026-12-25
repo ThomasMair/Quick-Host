@@ -403,12 +403,22 @@ void Api::rename(Request& req, Response& res) {
     std::lock_guard m(d->mutate);
     Fd dir = openDir(*d, parts);
     if (!dir) return fileError(res, errno);
-    // Nur Gross-/Kleinschreibung aendern ist erlaubt, Ueberschreiben nicht.
     struct stat a{}, b{};
     if (fstatat(dir.get(), from.c_str(), &a, AT_SYMLINK_NOFOLLOW) != 0) return fileError(res, errno);
-    if (fstatat(dir.get(), to.c_str(), &b, AT_SYMLINK_NOFOLLOW) == 0 && a.st_ino != b.st_ino)
-        return fileError(res, EEXIST);
-    if (renameat(dir.get(), from.c_str(), dir.get(), to.c_str()) != 0) return fileError(res, errno);
+    std::string current = from;
+    if (fstatat(dir.get(), to.c_str(), &b, AT_SYMLINK_NOFOLLOW) == 0) {
+        if (a.st_ino != b.st_ino) return fileError(res, EEXIST);
+        if (from == to) return res.json(200, "{}");
+        // Nur Gross-/Kleinschreibung: FAT und exFAT halten beide Namen fuer gleich und
+        // taeten nichts. Der Umweg ueber einen dritten Namen hilft.
+        current = "quickhost-" + randomHex(8) + ".tmp";
+        if (renameat(dir.get(), from.c_str(), dir.get(), current.c_str()) != 0) return fileError(res, errno);
+    }
+    if (renameat(dir.get(), current.c_str(), dir.get(), to.c_str()) != 0) {
+        int err = errno;
+        if (current != from) renameat(dir.get(), current.c_str(), dir.get(), from.c_str());
+        return fileError(res, err);
+    }
     d->dirty = true;
     res.json(200, "{}");
 }
